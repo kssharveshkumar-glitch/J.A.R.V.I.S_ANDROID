@@ -36,4 +36,11 @@ class AssistantRepository(private val db: AppDatabase) {
     val allPreferences: Flow<List<UserPreference>> = preferenceDao.getAllPreferences()
     suspend fun getPreference(key: String): String? = preferenceDao.getPreference(key)?.value
     suspend fun setPreference(key: String, value: String) = preferenceDao.insertPreference(UserPreference(key, value))
+
+    // Voice Command Logs
+    val voiceCommandLogDao = db.voiceCommandLogDao()
+    val lastFiveVoiceCommandLogs: Flow<List<VoiceCommandLog>> = voiceCommandLogDao.getLastFiveLogs()
+    suspend fun insertVoiceCommandLog(log: VoiceCommandLog): Long = voiceCommandLogDao.insertLog(log)
+    suspend fun updateVoiceCommandLogStatus(id: Long, status: String) = voiceCommandLogDao.updateLogStatus(id, status)
+    suspend fun clearVoiceCommandLogs() = voiceCommandLogDao.clearLogs()
 }

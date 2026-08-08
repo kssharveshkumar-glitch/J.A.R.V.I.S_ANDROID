@@ -5,6 +5,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.util.Log
+import com.example.util.LocalObjectDetector
+import com.example.util.DetectedObjectInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.*
@@ -38,6 +41,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +71,7 @@ fun VisionScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val isAutoSpeakEnabled by viewModel.isAutoSpeakEnabled.collectAsState()
 
     var hasCameraPermission by remember { mutableStateOf(false) }
 
@@ -124,6 +130,68 @@ fun VisionScreen(
 
     var selectedMockFrame by remember { mutableStateOf<MockFrame?>(null) }
     var activePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    
+    // Control target overlay
+    var showBoundingBoxes by remember { mutableStateOf(true) }
+    
+    // On-device object detection states
+    val detector = remember { LocalObjectDetector(context) }
+    var detectedObjects by remember { mutableStateOf<List<DetectedObjectInfo>>(emptyList()) }
+    var activePreviewView by remember { mutableStateOf<PreviewView?>(null) }
+
+    val haptic = LocalHapticFeedback.current
+    val detectedLabels = remember(detectedObjects) {
+        detectedObjects.map { it.label }.sorted()
+    }
+
+    LaunchedEffect(detectedLabels) {
+        if (detectedLabels.isNotEmpty()) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
+    LaunchedEffect(detectedObjects) {
+        viewModel.updateDetectedObjects(detectedObjects)
+    }
+
+    // Run real-time on-device MediaPipe or simulated fallback object detection
+    LaunchedEffect(hasCameraPermission, selectedMockFrame, activePreviewView) {
+        if (selectedMockFrame != null) {
+            detectedObjects = when (selectedMockFrame!!.title) {
+                "Mark L Core" -> listOf(
+                    DetectedObjectInfo("Sharvesh Arc Reactor", 0.98f, 0.25f, 0.20f, 0.75f, 0.80f),
+                    DetectedObjectInfo("Energy Core", 0.95f, 0.40f, 0.40f, 0.60f, 0.60f)
+                )
+                "Exotic Botanical" -> listOf(
+                    DetectedObjectInfo("Plant Specimen", 0.89f, 0.30f, 0.25f, 0.70f, 0.85f),
+                    DetectedObjectInfo("Chlorophyllic Organism", 0.87f, 0.45f, 0.40f, 0.65f, 0.75f)
+                )
+                "OCR Schematic" -> listOf(
+                    DetectedObjectInfo("Textual Pattern", 0.91f, 0.15f, 0.15f, 0.85f, 0.50f),
+                    DetectedObjectInfo("Digital Document", 0.96f, 0.10f, 0.10f, 0.90f, 0.90f)
+                )
+                "Cybernetic Organism" -> listOf(
+                    DetectedObjectInfo("Aquatic Lifeform", 0.84f, 0.20f, 0.30f, 0.80f, 0.75f),
+                    DetectedObjectInfo("Thermal Signature", 0.92f, 0.35f, 0.40f, 0.65f, 0.70f)
+                )
+                else -> emptyList()
+            }
+        } else if (hasCameraPermission && activePreviewView != null) {
+            while (true) {
+                try {
+                    val bitmap = activePreviewView?.bitmap
+                    if (bitmap != null) {
+                        detectedObjects = detector.analyzeFrame(bitmap)
+                    }
+                } catch (e: Exception) {
+                    Log.e("VisionScreen", "On-device frame capture exception", e)
+                }
+                kotlinx.coroutines.delay(200) // 5 FPS
+            }
+        } else {
+            detectedObjects = emptyList()
+        }
+    }
 
     // Animated scanner laser line position
     val infiniteTransition = rememberInfiniteTransition(label = "Laser")
@@ -161,25 +229,26 @@ fun VisionScreen(
             contentAlignment = Alignment.Center
         ) {
             if (hasCameraPermission && selectedMockFrame == null) {
-                // Render CameraX View
+                // Render CameraX View with preview reference callback
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         val previewView = PreviewView(ctx)
+                        activePreviewView = previewView
                         val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                         cameraProviderFuture.addListener({
-                            val cameraProvider = cameraProviderFuture.get()
-                            val preview = Preview.Builder().build().also {
-                                it.setSurfaceProvider(previewView.surfaceProvider)
-                            }
-                            val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                             try {
+                                val cameraProvider = cameraProviderFuture.get()
+                                val preview = Preview.Builder().build().also {
+                                    it.setSurfaceProvider(previewView.surfaceProvider)
+                                }
+                                val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                                 cameraProvider.unbindAll()
                                 cameraProvider.bindToLifecycle(
                                     lifecycleOwner, cameraSelector, preview
                                 )
-                            } catch (exc: Exception) {
-                                // handle errors gracefully
+                            } catch (exc: Throwable) {
+                                Log.e("VisionScreen", "Error in camera provider setup", exc)
                             }
                         }, ContextCompat.getMainExecutor(ctx))
                         previewView
@@ -247,6 +316,79 @@ fun VisionScreen(
                 }
             }
 
+            // Real-time on-device MediaPipe bounding boxes overlay
+            if (showBoundingBoxes) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val boxWidth = maxWidth
+                    val boxHeight = maxHeight
+
+                    detectedObjects.forEach { obj ->
+                        val leftDp = boxWidth * obj.left
+                        val topDp = boxHeight * obj.top
+                        val rightDp = boxWidth * obj.right
+                        val bottomDp = boxHeight * obj.bottom
+
+                        val widthDp = (rightDp - leftDp).coerceAtLeast(10.dp)
+                        val heightDp = (bottomDp - topDp).coerceAtLeast(10.dp)
+
+                        Box(
+                            modifier = Modifier
+                                .offset(x = leftDp, y = topDp)
+                                .size(width = widthDp, height = heightDp)
+                                .background(HologramCyan.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+                                .border(1.5.dp, HologramCyan, RoundedCornerShape(4.dp))
+                        ) {
+                            Text(
+                                text = "${obj.label} (${(obj.score * 100).toInt()}%)",
+                                color = Color.Black,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .background(HologramCyan, RoundedCornerShape(bottomEnd = 4.dp))
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Advanced HUD Telemetry Overlay at Top-Left
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                    .border(0.5.dp, HologramCyan.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                    .padding(6.dp)
+            ) {
+                Text(
+                    text = "VISUAL INTEL DECK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HologramCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp
+                )
+                Text(
+                    text = if (detector.isReady) "MEDIAPIPE: ON-DEVICE LITE" else "HEURISTIC BACKUP: ONLINE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (detector.isReady) NeonGreen else GlowBlue,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp
+                )
+                Text(
+                    text = if (detectedObjects.isEmpty()) "SCANNING SECTOR..." else "TARGETS IN VIEW: ${detectedObjects.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (detectedObjects.isEmpty()) TextCoolGray else NeonGreen,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.sp
+                )
+            }
+
             // Laser scanner HUD overlays
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val bounds = size
@@ -290,6 +432,126 @@ fun VisionScreen(
                 // Bottom Right
                 drawRect(HologramCyan, Offset(bounds.width - cornerSize, bounds.height - thickness), androidx.compose.ui.geometry.Size(cornerSize, thickness))
                 drawRect(HologramCyan, Offset(bounds.width - thickness, bounds.height - cornerSize), androidx.compose.ui.geometry.Size(thickness, cornerSize))
+            }
+        }
+
+        // Bounding Box / Target Overlay Interactive Control Deck
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, HologramCyan.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .testTag("bounding_box_toggle_card"),
+            colors = CardDefaults.cardColors(containerColor = GlassBg.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Visibility,
+                        contentDescription = "Target Overlay Icon",
+                        tint = if (showBoundingBoxes) HologramCyan else TextCoolGray,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "TARGET HUD TRACKER",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.5.sp
+                            ),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Render real-time on-device tracking grids & confidence scores",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextCoolGray,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                
+                Switch(
+                    checked = showBoundingBoxes,
+                    onCheckedChange = { showBoundingBoxes = it },
+                    modifier = Modifier.testTag("bounding_box_switch"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = HologramCyan,
+                        uncheckedThumbColor = TextCoolGray,
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                    )
+                )
+            }
+        }
+
+        // Continuous Object Speaker Interactive Control Deck
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, NeonPurple.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .testTag("continuous_speaker_toggle_card"),
+            colors = CardDefaults.cardColors(containerColor = GlassBg.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VolumeUp,
+                        contentDescription = "Speaker Icon",
+                        tint = if (isAutoSpeakEnabled) NeonPurple else TextCoolGray,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "CONTINUOUS OBJECT SPEAKER",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.5.sp
+                            ),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Summarize top 3 identified items via Text-To-Speech every 10 seconds",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextCoolGray,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                
+                Switch(
+                    checked = isAutoSpeakEnabled,
+                    onCheckedChange = { viewModel.toggleAutoSpeak() },
+                    modifier = Modifier.testTag("continuous_speaker_switch"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = NeonPurple,
+                        uncheckedThumbColor = TextCoolGray,
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+                    )
+                )
             }
         }
 

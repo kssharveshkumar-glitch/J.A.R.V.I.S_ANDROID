@@ -72,13 +72,29 @@ interface PreferenceDao {
     suspend fun insertPreference(preference: UserPreference)
 }
 
+@Dao
+interface VoiceCommandLogDao {
+    @Query("SELECT * FROM voice_command_logs ORDER BY timestamp DESC LIMIT 5")
+    fun getLastFiveLogs(): Flow<List<VoiceCommandLog>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLog(log: VoiceCommandLog): Long
+
+    @Query("UPDATE voice_command_logs SET status = :status WHERE id = :id")
+    suspend fun updateLogStatus(id: Long, status: String)
+
+    @Query("DELETE FROM voice_command_logs")
+    suspend fun clearLogs()
+}
+
 @Database(
     entities = [
         ChatMessage::class,
         Note::class,
         Task::class,
         Reminder::class,
-        UserPreference::class
+        UserPreference::class,
+        VoiceCommandLog::class
     ],
     version = 1,
     exportSchema = false
@@ -89,6 +105,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun reminderDao(): ReminderDao
     abstract fun preferenceDao(): PreferenceDao
+    abstract fun voiceCommandLogDao(): VoiceCommandLogDao
 
     companion object {
         @Volatile

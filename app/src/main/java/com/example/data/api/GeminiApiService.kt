@@ -67,6 +67,36 @@ interface GeminiApiService {
     ): GenerateContentResponse
 }
 
+@JsonClass(generateAdapter = true)
+data class OpenAiMessage(
+    val role: String,
+    val content: String
+)
+
+@JsonClass(generateAdapter = true)
+data class OpenAiChatRequest(
+    val model: String,
+    val messages: List<OpenAiMessage>,
+    val temperature: Float? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class OpenAiChatResponse(
+    val choices: List<OpenAiChoice>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class OpenAiChoice(
+    val message: OpenAiMessage? = null
+)
+
+interface LocalOpenAiApiService {
+    @POST("v1/chat/completions")
+    suspend fun chatCompletions(
+        @Body request: OpenAiChatRequest
+    ): OpenAiChatResponse
+}
+
 object RetrofitClient {
     private const val BASE_URL = "https://generativelanguage.googleapis.com/"
 
@@ -87,5 +117,15 @@ object RetrofitClient {
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
         retrofit.create(GeminiApiService::class.java)
+    }
+
+    fun getLocalService(baseUrl: String): LocalOpenAiApiService {
+        val formattedUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        val retrofit = Retrofit.Builder()
+            .baseUrl(formattedUrl)
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+        return retrofit.create(LocalOpenAiApiService::class.java)
     }
 }

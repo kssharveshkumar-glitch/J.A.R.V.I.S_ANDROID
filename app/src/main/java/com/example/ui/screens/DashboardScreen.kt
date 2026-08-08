@@ -82,6 +82,7 @@ fun DashboardScreen(viewModel: JarvisViewModel, onLaunchCommand: (SystemCommand)
     // Advanced dynamic layout and transparency parameters
     val scaleMult by viewModel.uiScaleMultiplier.collectAsState()
     val glassOpacity by viewModel.uiGlassAlpha.collectAsState()
+    val isCameraBgEnabled by viewModel.isCameraBackgroundEnabled.collectAsState()
 
     // Prompt input state
     var textPromptInput by remember { mutableStateOf("") }
@@ -125,7 +126,7 @@ fun DashboardScreen(viewModel: JarvisViewModel, onLaunchCommand: (SystemCommand)
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(DeepBlack)
+            .background(if (isCameraBgEnabled) Color.Transparent else DeepBlack)
             .graphicsLayer {
                 scaleX = scaleMult
                 scaleY = scaleMult
@@ -377,6 +378,120 @@ fun DashboardScreen(viewModel: JarvisViewModel, onLaunchCommand: (SystemCommand)
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // SMART OFFLINE LOCAL INTERCEPT ENGINE
+                HudCard(
+                    title = "• SMART LOCAL INTERCEPT ENGINE"
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "STATUS: ONLINE • STANDALONE SECURE",
+                                color = CyberBlue,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                            Text(
+                                text = "BYPASS CLOUD: TRUE",
+                                color = CyberGreen,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        }
+
+                        Divider(color = CyberBlue.copy(alpha = 0.2f), thickness = 0.5.dp)
+
+                        Text(
+                            text = "Say any of these natural language commands to trigger immediate local execution without internet roundtrips:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 10.sp,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+
+                        // Intercept category chips / grid
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            LocalCommandRow("FLASHLIGHT", "\"turn on flashlight\", \"torch off\"")
+                            LocalCommandRow("VOLUME", "\"volume up\", \"volume max\", \"volume 60%\"")
+                            LocalCommandRow("BRIGHTNESS", "\"max brightness\", \"brightness 40%\"")
+                            LocalCommandRow("SYSTEM APPS", "\"open camera\", \"open settings\", \"open gallery\"")
+                            LocalCommandRow("HAPTICS", "\"vibrate short\", \"haptic tick\", \"vibrate pulse\"")
+                            LocalCommandRow("TASK & NOTE", "\"add task buy milk\", \"add note call mom\"")
+                            LocalCommandRow("ALARM & ALERTS", "\"set alarm at 08:30\", \"set reminder at 15:30\"")
+                            LocalCommandRow("SEARCH LINK", "\"google apple stocks\", \"youtube acdc\"")
+                            LocalCommandRow("HUD VISOR", "\"camera background\", \"tactical background\"")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // VOICE DIRECTIVE AUDIT LOG (LAST 5)
+                HudCard(
+                    title = "• VOICE DIRECTIVE AUDIT LOG",
+                    headerRight = {
+                        Text(
+                            text = "CLEAR ALL",
+                            color = CyberRed,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            modifier = Modifier
+                                .clickable { viewModel.clearVoiceCommandLogs() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .border(0.5.dp, CyberRed.copy(alpha = 0.4f), RoundedCornerShape(3.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                .testTag("clear_voice_directive_logs")
+                        )
+                    }
+                ) {
+                    val logs by viewModel.lastFiveVoiceCommandLogs.collectAsState()
+                    if (logs.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp)
+                                .testTag("voice_command_empty_state"),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Terminal,
+                                contentDescription = null,
+                                tint = CyberGreen.copy(alpha = 0.3f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "AWAITING TELEMETRY DATA",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = CyberGreen.copy(alpha = 0.4f),
+                                fontSize = 8.sp
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("voice_command_logs_list"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            logs.forEach { logItem ->
+                                VoiceCommandLogItemRow(logItem)
+                            }
+                        }
                     }
                 }
             }
@@ -812,6 +927,67 @@ fun DashboardScreen(viewModel: JarvisViewModel, onLaunchCommand: (SystemCommand)
                                 color = Color.White.copy(alpha = 0.8f),
                                 fontSize = 8.sp,
                                 fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+
+                Divider(color = CyberGreen.copy(alpha = 0.1f), thickness = 0.5.dp)
+
+                // 3B. TACTICAL VISOR OVERLAY GRID (CAMERA BACKGROUND)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "▼ TACTICAL VISOR OVERLAY (CAMERA BACKGROUND)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyberGreen,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CyberGreen.copy(alpha = 0.05f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, CyberGreen.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(if (isCameraBgEnabled) CyberGreen.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.02f), CircleShape)
+                                .border(1.dp, if (isCameraBgEnabled) CyberGreen else CyberGreen.copy(alpha = 0.25f), CircleShape)
+                                .clickable {
+                                    viewModel.toggleCameraBackground(context)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isCameraBgEnabled) Icons.Default.CameraAlt else Icons.Default.VideocamOff,
+                                contentDescription = "Toggle Camera Background",
+                                tint = if (isCameraBgEnabled) CyberGreen else TextCoolGray,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isCameraBgEnabled) "TACTICAL FEED: TRANSMITTING" else "TACTICAL FEED: OFFLINE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isCameraBgEnabled) CyberGreen else TextCoolGray,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp
+                            )
+                            Text(
+                                text = if (isCameraBgEnabled) "Using live back camera as HUD background portal" else "Using classic sci-fi holographic grid background",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextCoolGray,
+                                fontSize = 8.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1819,5 +1995,105 @@ fun FooterTelemetrySpecs() {
                     .background(CyberGreen, RoundedCornerShape(50.dp))
             )
         }
+    }
+}
+
+@Composable
+fun VoiceCommandLogItemRow(log: com.example.data.database.VoiceCommandLog) {
+    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val timeStr = timeFormatter.format(Date(log.timestamp))
+
+    val statusColor = when {
+        log.status.startsWith("EXECUTED") -> CyberGreen
+        log.status.startsWith("RESPONDED") -> CyberBlue
+        log.status.startsWith("FAILED") -> CyberRed
+        log.status == "PENDING" -> CyberYellow
+        else -> Color.White
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.02f), RoundedCornerShape(4.dp))
+            .border(0.5.dp, CyberGreen.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+            .padding(8.dp)
+            .testTag("voice_command_log_item_${log.id}")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "[$timeStr]",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = CyberGreen.copy(alpha = 0.6f)
+                )
+            )
+
+            Box(
+                modifier = Modifier
+                    .background(statusColor.copy(alpha = 0.12f), RoundedCornerShape(3.dp))
+                    .border(0.5.dp, statusColor.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = log.status,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = log.command,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = Color.White
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun LocalCommandRow(category: String, examples: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CyberBlue.copy(alpha = 0.05f), RoundedCornerShape(4.dp))
+            .border(0.5.dp, CyberBlue.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
+            .padding(vertical = 5.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = category,
+            color = CyberBlue,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            fontSize = 8.5.sp,
+            modifier = Modifier.width(90.dp)
+        )
+        Text(
+            text = examples,
+            color = Color.White.copy(alpha = 0.85f),
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall,
+            fontSize = 9.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

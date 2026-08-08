@@ -258,14 +258,34 @@ fun FuturisticHeader(
 }
 
 @Composable
-fun GridHudBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun GridHudBackground(
+    modifier: Modifier = Modifier,
+    cameraBackground: @Composable (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(DarkBg)
-            .drawBehind {
-                val gridStep = 40.dp.toPx()
-                val alpha = 0.08f
+    ) {
+        if (cameraBackground != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                cameraBackground()
+            }
+            // Put a subtle dark semi-transparent tint over the camera feed to keep the HUD highly readable
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.65f))
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val gridStep = 40.dp.toPx()
+                    val alpha = 0.08f
                 // Vertical lines
                 var x = 0f
                 while (x < size.width) {
@@ -340,7 +360,7 @@ fun GridHudBackground(modifier: Modifier = Modifier, content: @Composable BoxSco
                     style = Stroke(width = 1.5.dp.toPx())
                 )
             }
-    ) {
+        )
         content()
     }
 }
@@ -363,70 +383,162 @@ fun TopHudBar(
         sdf.format(java.util.Date())
     }
 
+    val isLocalServerEnabled by viewModel.isLocalServerEnabled.collectAsState()
+    val localServerUrl by viewModel.localServerUrl.collectAsState()
+    val isOfflineBrainEnabled by viewModel.isOfflineBrainEnabled.collectAsState()
+
     if (showKeyDialog) {
-        var tempKey by remember { mutableStateOf(customApiKey) }
         val context = LocalContext.current
+        var modeSelection by remember {
+            mutableStateOf(
+                when {
+                    isOfflineBrainEnabled -> "offline"
+                    isLocalServerEnabled -> "local_server"
+                    else -> "cloud"
+                }
+            )
+        }
+        var tempUrl by remember { mutableStateOf(localServerUrl) }
+        var tempKey by remember { mutableStateOf(customApiKey) }
 
         AlertDialog(
             onDismissRequest = { showKeyDialog = false },
             title = {
                 Text(
-                    text = "GEMINI DECRYPTION KEY",
+                    text = "JARVIS CORE RUNNING MODES",
                     color = HologramCyan,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp,
-                    letterSpacing = 1.sp
+                    letterSpacing = 1.sp,
+                    fontFamily = FontFamily.Monospace
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Enter your custom Gemini API key manually. It will override environment variables and save locally inside this hardware shell.",
+                        text = "Configure how your loyal AI processes requests. Choose to run via Cloud, Local Server, or 100% Offline.",
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 12.sp
                     )
+
+                    // Mode selections
+                    listOf(
+                        "cloud" to "Cloud Engine (Gemini API)",
+                        "local_server" to "Local LLM Server (Ollama / LM Studio)",
+                        "offline" to "Offline Standalone AI Brain"
+                    ).forEach { (modeId, modeTitle) ->
+                        val isSelected = modeSelection == modeId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isSelected) HologramCyan.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.03f),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) HologramCyan else Color.White.copy(alpha = 0.1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { modeSelection = modeId }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .border(1.5.dp, if (isSelected) HologramCyan else Color.White.copy(alpha = 0.4f), CircleShape)
+                                    .padding(3.dp)
+                            ) {
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(HologramCyan, CircleShape)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = modeTitle,
+                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    TextField(
-                        value = tempKey,
-                        onValueChange = { tempKey = it },
-                        placeholder = {
-                            Text(
-                                "AIzaSy...",
-                                color = Color.White.copy(alpha = 0.3f),
-                                fontSize = 13.sp
-                            )
-                        },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                            focusedIndicatorColor = HologramCyan,
-                            unfocusedIndicatorColor = Color.White.copy(alpha = 0.15f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.5.dp, HologramCyan.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                            .testTag("manual_api_key_field")
-                    )
-
-                    if (customApiKey.isNotEmpty()) {
+                    if (modeSelection == "cloud") {
                         Text(
-                            text = "Manual Override: ACTIVE",
+                            text = "Cloud Mode requires a Gemini API key. If left blank, Jarvis will attempt to resolve the system's default key.",
+                            color = TextCoolGray,
+                            fontSize = 11.sp
+                        )
+                        TextField(
+                            value = tempKey,
+                            onValueChange = { tempKey = it },
+                            placeholder = {
+                                Text("AIzaSy...", color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp)
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                focusedIndicatorColor = HologramCyan,
+                                unfocusedIndicatorColor = Color.White.copy(alpha = 0.15f),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(0.5.dp, HologramCyan.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                .testTag("manual_api_key_field")
+                        )
+                    }
+
+                    if (modeSelection == "local_server") {
+                        Text(
+                            text = "Provide your PC's IP address and local LLM runner port (e.g. 11434 for Ollama, 1234 for LM Studio).",
+                            color = TextCoolGray,
+                            fontSize = 11.sp
+                        )
+                        TextField(
+                            value = tempUrl,
+                            onValueChange = { tempUrl = it },
+                            placeholder = {
+                                Text("http://192.168.1.15:11434", color = Color.White.copy(alpha = 0.3f), fontSize = 13.sp)
+                            },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                focusedIndicatorColor = HologramCyan,
+                                unfocusedIndicatorColor = Color.White.copy(alpha = 0.15f),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(0.5.dp, HologramCyan.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                .testTag("manual_local_url_field")
+                        )
+                        Text(
+                            text = "💡 Local server must accept network requests. E.g. set OLLAMA_HOST=0.0.0.0 environment variable.",
+                            color = Color(0xFFFBBF24),
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    if (modeSelection == "offline") {
+                        Text(
+                            text = "Standalone Offline Mode runs completely offline without network access or LLM servers. Voice actions map straight to local hardware tasks instantly!",
                             color = Color(0xFF4ADE80),
                             fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    } else {
-                        Text(
-                            text = "Using default platform key (Secure Secrets)",
-                            color = TextCoolGray,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(top = 4.dp)
+                            fontFamily = FontFamily.Monospace
                         )
                     }
                 }
@@ -434,7 +546,21 @@ fun TopHudBar(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.saveApiKey(context, tempKey)
+                        when (modeSelection) {
+                            "offline" -> {
+                                viewModel.saveOfflineBrainConfig(context, true)
+                                viewModel.saveLocalServerConfig(context, false, tempUrl)
+                            }
+                            "local_server" -> {
+                                viewModel.saveOfflineBrainConfig(context, false)
+                                viewModel.saveLocalServerConfig(context, true, tempUrl)
+                            }
+                            "cloud" -> {
+                                viewModel.saveOfflineBrainConfig(context, false)
+                                viewModel.saveLocalServerConfig(context, false, tempUrl)
+                                viewModel.saveApiKey(context, tempKey)
+                            }
+                        }
                         showKeyDialog = false
                     },
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
@@ -444,17 +570,16 @@ fun TopHudBar(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.testTag("save_api_key_button")
                 ) {
-                    Text("SAVE TO GRID", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("SAVE CONFIG", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = {
-                        viewModel.saveApiKey(context, "")
                         showKeyDialog = false
                     }
                 ) {
-                    Text("CLEAR KEY", color = NeonRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("CANCEL", color = NeonRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             },
             containerColor = DarkBg,

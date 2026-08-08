@@ -44,3 +44,12 @@ data class UserPreference(
     @PrimaryKey val key: String,
     val value: String
 )
+
+@Entity(tableName = "voice_command_logs")
+data class VoiceCommandLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val command: String,
+    val status: String, // "PENDING", "EXECUTED (FLASH)", "RESPONDED", "FAILED", etc.
+    val timestamp: Long = System.currentTimeMillis()
+)
+
